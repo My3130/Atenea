@@ -34,7 +34,6 @@ export const state = {
   currentViewMode: 'grid', // 'grid' (Normal) | 'poster-medium' (Muro Medio) | 'poster-massive' (Muro Compacto) | 'list' (Lista)
   currentActiveView: 'library',
   timelineSubMode: 'calendar',
-  mapProjectionMode: '3d',
   graphMode: '2d',
   isTree3DEnabled: false, // Interruptor consciente de motor WebGL (apagado por defecto)
   mapTypeFilter: 'all',
@@ -984,57 +983,6 @@ export function getStatusIconName(type, status) {
   }
   return 'circle';
 }
-
-export function cleanAccentsFor3D(str = '') {
-  return str.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-}
-
-export const COUNTRY_COORDINATES = {
-  "Hungría": [47.1625, 19.5033],
-  "Japón": [36.2048, 138.2529],
-  "Italia": [41.8719, 12.5674],
-  "Estados Unidos": [37.0902, -95.7129],
-  "Reino Unido": [55.3781, -3.4360],
-  "España": [40.4637, -3.7492],
-  "Francia": [46.2276, 2.2137],
-  "Alemania": [51.1657, 10.4515],
-  "México": [23.6345, -102.5528],
-  "Argentina": [-38.4161, -63.6167],
-  "Rusia": [61.5240, 105.3188],
-  "Colombia": [4.5709, -74.2973],
-  "Corea del Sur": [35.9078, 127.7669],
-  "Canadá": [56.1304, -106.3468],
-  "Brasil": [-14.2350, -51.9253],
-  "Chile": [-35.6751, -71.5430],
-  "Perú": [-9.1899, -75.0152],
-  "Suecia": [60.1282, 18.6435],
-  "Noruega": [60.4720, 8.4689],
-  "Dinamarca": [56.2639, 9.5018],
-  "Finlandia": [61.9241, 25.7482],
-  "Grecia": [39.0742, 21.8243],
-  "Polonia": [51.9194, 19.1451],
-  "Portugal": [39.3999, -8.2245],
-  "Austria": [47.5162, 14.5501],
-  "República Checa": [49.8175, 15.4730],
-  "Chequia": [49.8175, 15.4730],
-  "Rumanía": [45.9432, 24.9668],
-  "Ucrania": [48.3794, 31.1656],
-  "Turquía": [38.9637, 35.2433],
-  "Australia": [-25.2744, 133.7751],
-  "Nueva Zelanda": [-40.9006, 174.8860],
-  "China": [35.8617, 104.1954],
-  "Hong Kong": [22.3193, 114.1694],
-  "Taiwán": [23.6978, 120.9605],
-  "Irlanda": [53.1424, -7.6921],
-  "Islandia": [64.9631, -19.0208],
-  "Países Bajos": [52.1326, 5.2913],
-  "Bélgica": [50.5039, 4.4699],
-  "Suiza": [46.8182, 8.2275],
-  "Cuba": [21.5218, -77.7812],
-  "Uruguay": [-32.5228, -55.7658],
-  "Venezuela": [6.4238, -66.5897],
-  "India": [20.5937, 78.9629]
-};
 
 export const COUNTRY_FLAGS = {
   "Hungría": "🇭🇺",
