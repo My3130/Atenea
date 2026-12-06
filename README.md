@@ -1,5 +1,5 @@
 <div align="center">
-  <h1>🏛️ Atenea (INSOMNE)</h1>
+  <h1>🏛️ Atenea</h1>
   <p><b>Tu biblioteca personal, local-first, para Literatura, Cine y Música.</b></p>
 
   <!-- Badges (Puedes cambiar los enlaces a los de tu repo) -->
