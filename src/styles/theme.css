@@ -211,7 +211,6 @@ body {
 .list-thumb,
 .cover-wrapper {
   -webkit-user-drag: none !important;
-  pointer-events: auto;
 }
 
 .custom-collection-row * {

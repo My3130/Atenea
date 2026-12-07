@@ -15,7 +15,9 @@ import {
   showToast, 
   isItemDuplicate, 
   canonicalizeCountry,
-  canonicalizeTags
+  canonicalizeTags,
+  compressCoverBlob,
+  replaceCoverUrlInCache
 } from '../state.js';
 import { renderActiveView, renderSidebarCollections } from '../views.js';
 import { downloadBlob, parseCSVLine } from './utils.js';
@@ -90,14 +92,38 @@ async function saveCoverBlobToIDB(itemId, blob) {
     if (!handle) return false;
     const { store } = handle;
 
-    return new Promise((resolve) => {
+    const saved = await new Promise((resolve) => {
       const putReq = store.put(blob, itemId);
       putReq.onsuccess = () => resolve(true);
       putReq.onerror = () => resolve(false);
     });
+
+    if (saved) {
+      replaceCoverUrlInCache(itemId, blob);
+    }
+
+    return saved;
   } catch (err) {
     return false;
   }
+}
+
+/**
+ * Comprime una portada a 420x640px WebP con fallback seguro al Blob original
+ * antes de persistirla en IndexedDB.
+ * @param {string} itemId
+ * @param {Blob} rawBlob
+ * @returns {Promise<boolean>}
+ */
+async function compressAndSaveCoverToIDB(itemId, rawBlob) {
+  if (!itemId || !(rawBlob instanceof Blob)) return false;
+  let finalBlob = rawBlob;
+  try {
+    finalBlob = await compressCoverBlob(rawBlob, 420, 0.85);
+  } catch (_) {
+    finalBlob = rawBlob;
+  }
+  return saveCoverBlobToIDB(itemId, finalBlob);
 }
 
 /**
@@ -168,7 +194,7 @@ function promptAndDownloadCovers(items) {
         const res = await fetch(it.coverUrl, { mode: 'cors' });
         if (res.ok) {
           const blob = await res.blob();
-          await saveCoverBlobToIDB(it.id, blob);
+          await compressAndSaveCoverToIDB(it.id, blob);
           downloadedCount++;
         }
       } catch (err) {
@@ -305,19 +331,31 @@ export function initBackupEvents() {
       let restoredCovers = 0;
       const coversFolder = zip.folder('covers');
       if (coversFolder) {
-        const coverFilePromises = [];
+        const coverEntries = [];
         coversFolder.forEach((relativePath, fileEntry) => {
           if (!fileEntry.dir) {
             const itemId = relativePath.replace(/^covers\//, '').trim();
             if (itemId) {
-              coverFilePromises.push(
-                fileEntry.async('blob').then(blob => saveCoverBlobToIDB(itemId, blob))
-              );
+              coverEntries.push({ itemId, fileEntry });
             }
           }
         });
-        const results = await Promise.all(coverFilePromises);
-        restoredCovers = results.filter(Boolean).length;
+
+        const BATCH_SIZE = 4;
+        for (let i = 0; i < coverEntries.length; i += BATCH_SIZE) {
+          const batch = coverEntries.slice(i, i + BATCH_SIZE);
+          const results = await Promise.all(
+            batch.map(async ({ itemId, fileEntry }) => {
+              try {
+                const rawBlob = await fileEntry.async('blob');
+                return await compressAndSaveCoverToIDB(itemId, rawBlob);
+              } catch (_) {
+                return false;
+              }
+            })
+          );
+          restoredCovers += results.filter(Boolean).length;
+        }
       }
 
       saveLibrary(() => {

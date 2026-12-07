@@ -29,12 +29,11 @@
   contain: paint layout style;
   content-visibility: auto;
   contain-intrinsic-size: 200px 320px;
-  transition: transform 0.18s ease, border-color 0.18s ease, background-color 0.18s ease, opacity 0.18s ease;
+  transition: transform 0.18s ease, opacity 0.18s ease;
 }
 
 .media-card:hover { 
-  transform: translateY(-4px); 
-  border-color: rgba(255, 255, 255, 0.28); 
+  border-color: var(--accent); 
   background-color: var(--bg-card-hover);
 }
 
@@ -82,11 +81,6 @@
   object-fit: cover; 
   object-position: top center; 
   display: block; 
-  transition: transform 0.25s ease; 
-}
-
-.media-card:hover .card-cover { 
-  transform: scale(1.03); 
 }
 
 .card-placeholder-fallback {
@@ -164,7 +158,6 @@
   border-radius: 4px;
   border: 1px solid var(--border-color);
   cursor: pointer;
-  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
   font-weight: 500;
 }
 
@@ -211,7 +204,6 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: transform 0.15s ease, border-color 0.15s ease;
   padding: 0;
 }
 
@@ -221,7 +213,8 @@
 }
 
 .btn-status-toggle:hover { 
-  transform: scale(1.12); 
+  background: var(--bg-card-hover);
+  border-color: currentColor;
 }
 
 .btn-status-toggle.status-todo { 
@@ -250,7 +243,6 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: background-color 0.15s ease, color 0.15s ease;
 }
 
 .btn-delete-item .lucide { 
@@ -292,7 +284,6 @@
   contain: paint layout style;
   content-visibility: auto;
   contain-intrinsic-size: 136px 204px;
-  transition: border-color 0.15s ease;
   user-select: none;
 }
 
@@ -413,12 +404,13 @@
   border-radius: var(--radius);
   cursor: pointer;
   contain: paint layout;
-  transition: background-color 0.12s ease, border-color 0.12s ease, opacity 0.15s ease, transform 0.15s ease;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 72px;
 }
 
 .media-list-row:hover { 
   background: var(--bg-card-hover); 
-  border-color: rgba(255, 255, 255, 0.28); 
+  border-color: var(--accent); 
 }
 
 .list-thumb { 
@@ -642,18 +634,12 @@
   gap: 4px;
   cursor: pointer;
   contain: paint layout;
-  transition: border-color 0.15s ease, background-color 0.15s ease;
   overflow: hidden;
 }
 
 .calendar-day-cell:hover { 
-  border-color: rgba(255, 255, 255, 0.22); 
+  border-color: var(--border-focus); 
   background-color: var(--bg-main); /* Sin sombreado de color al pasar el mouse */
-}
-
-[data-theme="light"] .calendar-day-cell:hover {
-  border-color: rgba(0, 0, 0, 0.22);
-  background-color: var(--bg-main);
 }
 
 .calendar-day-cell.other-month { 
@@ -699,7 +685,6 @@
   border-radius: 4px;
   padding: 2px 4px;
   overflow: hidden;
-  transition: border-color 0.15s ease, background-color 0.15s ease;
 }
 
 .cal-item-card:hover { 
@@ -809,13 +794,13 @@
   border-radius: var(--radius);
   cursor: pointer;
   position: relative;
-  contain: paint layout;
-  transition: transform 0.18s ease, border-color 0.18s ease, background-color 0.18s ease;
+  contain: paint layout style;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 112px;
 }
 
 .timeline-card:hover { 
-  transform: translateX(4px); 
-  border-color: rgba(255, 255, 255, 0.25); 
+  border-color: var(--accent); 
   background: var(--bg-card-hover); 
 }
 
@@ -1208,7 +1193,6 @@
   stroke-width: 0.85px;
   stroke-linejoin: round;
   vector-effect: non-scaling-stroke;
-  transition: fill 0.14s ease, stroke 0.14s ease;
   cursor: default;
 }
 
@@ -1397,6 +1381,7 @@
   left: 0;
   z-index: 20;
   pointer-events: none;
+  will-change: transform;
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -1523,11 +1508,11 @@
   background: var(--bg-main);
   border: 1px solid var(--border-color);
   border-radius: 6px;
-  transition: border-color 0.15s ease;
 }
 
 .stat-rank-row:hover { 
   border-color: var(--accent); 
+  background: var(--bg-card-hover);
 }
 
 .stat-rank-label {
@@ -1558,7 +1543,6 @@
   height: 100%;
   background: var(--accent);
   border-radius: 4px;
-  transition: width 0.35s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .stat-rank-val {
@@ -1581,13 +1565,11 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: background-color 0.15s ease, color 0.15s ease, transform 0.15s ease;
 }
 
 .btn-remove-from-collection:hover {
   background: var(--wishlist-gold);
   color: #111;
-  transform: scale(1.1);
 }
 
 .btn-remove-from-collection .lucide {

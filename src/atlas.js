@@ -65,6 +65,29 @@ let panState = {
 };
 let currentCountryGroups = {};
 let hoveredCountryKey = null;
+let lastHoveredPath = null;
+let lastHoveredKey = null;
+let cachedTooltipSize = { w: 160, h: 44 };
+let hoverRafId = null;
+let pendingHover = null;
+let panRafId = null;
+let pendingPanCoords = null;
+
+function cancelHoverRaf() {
+  if (hoverRafId !== null) {
+    cancelAnimationFrame(hoverRafId);
+    hoverRafId = null;
+  }
+  pendingHover = null;
+}
+
+function cancelPanRaf() {
+  if (panRafId !== null) {
+    cancelAnimationFrame(panRafId);
+    panRafId = null;
+  }
+  pendingPanCoords = null;
+}
 
 /**
  * Proyección Natural Earth (Šavrič et al., 2011) en ecuaciones polinómicas puras.
@@ -352,6 +375,7 @@ function buildSvgOnce(countries) {
 }
 
 function updateChoroplethDensities() {
+  hideTooltip();
   currentCountryGroups = getCountryAggregatedData();
 
   const viewport = document.getElementById('atlas-viewport-group');
@@ -468,11 +492,15 @@ function resetAtlasView() {
 // 4. TOOLTIP SEGURO (ZERO-XSS) E INTERACCIONES DEL LIENZO
 // ----------------------------------------------------------------------------
 function hideTooltip() {
+  cancelHoverRaf();
   const tooltip = document.getElementById('atlas-tooltip');
-  if (!tooltip) return;
-  tooltip.classList.add('hidden');
-  tooltip.textContent = '';
+  if (tooltip && (!tooltip.classList.contains('hidden') || tooltip.childElementCount > 0)) {
+    tooltip.classList.add('hidden');
+    tooltip.textContent = '';
+  }
   hoveredCountryKey = null;
+  lastHoveredPath = null;
+  lastHoveredKey = null;
 }
 
 function showTooltipForPath(pathEl, clientX, clientY) {
@@ -481,11 +509,19 @@ function showTooltipForPath(pathEl, clientX, clientY) {
   if (!canvas || !tooltip || !pathEl) return;
 
   const countryKey = pathEl.getAttribute('data-country') || '';
-  const flag = pathEl.getAttribute('data-flag') || '📍';
-  const count = parseInt(pathEl.getAttribute('data-count') || '0', 10) || 0;
+  const isSameTarget = (
+    lastHoveredPath === pathEl &&
+    lastHoveredKey === countryKey &&
+    !tooltip.classList.contains('hidden')
+  );
 
-  if (hoveredCountryKey !== countryKey || tooltip.classList.contains('hidden')) {
+  if (!isSameTarget) {
+    const flag = pathEl.getAttribute('data-flag') || '📍';
+    const count = parseInt(pathEl.getAttribute('data-count') || '0', 10) || 0;
+
     hoveredCountryKey = countryKey;
+    lastHoveredPath = pathEl;
+    lastHoveredKey = countryKey;
     tooltip.textContent = '';
 
     const headerSpan = document.createElement('span');
@@ -505,13 +541,18 @@ function showTooltipForPath(pathEl, clientX, clientY) {
     tooltip.appendChild(headerSpan);
     tooltip.appendChild(countSpan);
     tooltip.classList.remove('hidden');
+
+    cachedTooltipSize = {
+      w: tooltip.offsetWidth || 160,
+      h: tooltip.offsetHeight || 44
+    };
   }
 
   const rect = canvas.getBoundingClientRect();
   const relX = clientX - rect.left;
   const relY = clientY - rect.top;
-  const tipW = tooltip.offsetWidth || 160;
-  const tipH = tooltip.offsetHeight || 44;
+  const tipW = cachedTooltipSize.w;
+  const tipH = cachedTooltipSize.h;
 
   const left = Math.min(Math.max(8, relX + 14), Math.max(8, rect.width - tipW - 8));
   const top = Math.min(Math.max(8, relY - tipH - 10), Math.max(8, rect.height - tipH - 8));
@@ -524,6 +565,22 @@ function attachCanvasInteractions() {
   const svg = document.getElementById('cultural-atlas-svg');
   const canvas = document.getElementById('cultural-atlas-canvas');
   if (!svg || !canvas) return;
+
+  const applyPanAtClient = (clientX, clientY) => {
+    const dxPx = clientX - panState.startX;
+    const dyPx = clientY - panState.startY;
+    const rect = svg.getBoundingClientRect();
+    const fitScale = Math.min(rect.width / VIEWBOX_W, rect.height / VIEWBOX_H) || 1;
+    const dxVb = dxPx / fitScale;
+    const dyVb = dyPx / fitScale;
+
+    viewTransform = clampTransform(
+      viewTransform.scale,
+      panState.originTx + dxVb,
+      panState.originTy + dyVb
+    );
+    applyViewportTransform();
+  };
 
   const onWheel = (e) => {
     e.preventDefault();
@@ -562,26 +619,37 @@ function attachCanvasInteractions() {
       }
 
       if (panState.moved) {
-        const rect = svg.getBoundingClientRect();
-        const fitScale = Math.min(rect.width / VIEWBOX_W, rect.height / VIEWBOX_H) || 1;
-        const dxVb = dxPx / fitScale;
-        const dyVb = dyPx / fitScale;
-
-        viewTransform = clampTransform(
-          viewTransform.scale,
-          panState.originTx + dxVb,
-          panState.originTy + dyVb
-        );
-        applyViewportTransform();
+        pendingPanCoords = { clientX: e.clientX, clientY: e.clientY };
+        if (panRafId === null) {
+          panRafId = requestAnimationFrame(() => {
+            panRafId = null;
+            if (!panState.active || !panState.moved || !pendingPanCoords) return;
+            const coords = pendingPanCoords;
+            pendingPanCoords = null;
+            applyPanAtClient(coords.clientX, coords.clientY);
+          });
+        }
       }
       return;
     }
 
-    const pathEl = e.target.closest?.('.atlas-country-path');
-    if (pathEl) {
-      showTooltipForPath(pathEl, e.clientX, e.clientY);
-    } else {
-      hideTooltip();
+    const pathEl = e.target.closest?.('.atlas-country-path') || null;
+    pendingHover = { pathEl, clientX: e.clientX, clientY: e.clientY };
+    if (hoverRafId === null) {
+      hoverRafId = requestAnimationFrame(() => {
+        hoverRafId = null;
+        if (panState.active && panState.moved) {
+          hideTooltip();
+          return;
+        }
+        const hoverTask = pendingHover;
+        pendingHover = null;
+        if (hoverTask && hoverTask.pathEl) {
+          showTooltipForPath(hoverTask.pathEl, hoverTask.clientX, hoverTask.clientY);
+        } else {
+          hideTooltip();
+        }
+      });
     }
   };
 
@@ -600,6 +668,17 @@ function attachCanvasInteractions() {
   const finishPan = (e) => {
     if (!panState.active || (e && e.pointerId !== panState.pointerId)) return;
     const wasMoved = panState.moved;
+    const finalCoords = pendingPanCoords;
+    cancelPanRaf();
+
+    if (wasMoved) {
+      if (e && Number.isFinite(e.clientX) && Number.isFinite(e.clientY)) {
+        applyPanAtClient(e.clientX, e.clientY);
+      } else if (finalCoords) {
+        applyPanAtClient(finalCoords.clientX, finalCoords.clientY);
+      }
+    }
+
     const clickedPath = !wasMoved && e?.type === 'pointerup'
       ? (e.target.closest?.('.atlas-country-path') || panState.downPath)
       : null;
@@ -633,6 +712,8 @@ function attachCanvasInteractions() {
   svg.addEventListener('pointerleave', onPointerLeave);
 
   canvasCleaners = () => {
+    cancelHoverRaf();
+    cancelPanRaf();
     svg.removeEventListener('wheel', onWheel);
     svg.removeEventListener('pointerdown', onPointerDown);
     svg.removeEventListener('pointermove', onPointerMove);

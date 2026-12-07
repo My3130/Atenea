@@ -228,21 +228,50 @@ export function saveLibrary(onSavedCallback) {
 export const blobUrlCache = new Map();
 
 /**
- * Comprime y redimensiona un Blob de portada a un máximo de 420px de ancho en WebP
+ * Actualiza blobUrlCache con un nuevo Blob de portada y sustituye el src de
+ * cualquier <img> visible en el DOM antes de revocar la URL anterior.
+ * @param {string} itemId
+ * @param {Blob} blob
+ */
+export function replaceCoverUrlInCache(itemId, blob) {
+  if (!itemId || !(blob instanceof Blob)) return;
+  const cacheKey = String(itemId);
+  const oldUrl = blobUrlCache.get(cacheKey);
+  const newUrl = URL.createObjectURL(blob);
+  blobUrlCache.set(cacheKey, newUrl);
+
+  if (oldUrl) {
+    document.querySelectorAll('img').forEach((img) => {
+      if (img.src === oldUrl || img.getAttribute('src') === oldUrl) {
+        img.src = newUrl;
+      }
+    });
+    URL.revokeObjectURL(oldUrl);
+  }
+}
+
+/**
+ * Comprime y redimensiona un Blob de portada a un máximo de 420x640px en WebP
  * para reducir drásticamente la memoria gráfica (GpuImageDecodeCache) en WebView2.
  */
-async function compressCoverBlob(rawBlob, maxWidth = 420, quality = 0.85) {
-  if (!(rawBlob instanceof Blob)) return rawBlob;
-  if (rawBlob.size <= 110 * 1024) return rawBlob;
+export async function compressCoverBlob(rawBlob, maxWidth = 420, quality = 0.85) {
+  if (!(rawBlob instanceof Blob) || rawBlob.size < 20 * 1024) return rawBlob;
+
+  const maxHeight = 640;
+  let bitmap = null;
 
   try {
-    const bitmap = await createImageBitmap(rawBlob);
-    if (bitmap.width <= maxWidth && rawBlob.size <= 140 * 1024) {
-      bitmap.close();
+    bitmap = await createImageBitmap(rawBlob);
+    if (!bitmap || bitmap.width <= 0 || bitmap.height <= 0) {
       return rawBlob;
     }
 
-    const scale = Math.min(1, maxWidth / bitmap.width);
+    const withinDimensions = bitmap.width <= maxWidth && bitmap.height <= maxHeight;
+    if (withinDimensions && rawBlob.size <= 140 * 1024) {
+      return rawBlob;
+    }
+
+    const scale = Math.min(1, maxWidth / bitmap.width, maxHeight / bitmap.height);
     const targetW = Math.max(1, Math.round(bitmap.width * scale));
     const targetH = Math.max(1, Math.round(bitmap.height * scale));
 
@@ -250,16 +279,29 @@ async function compressCoverBlob(rawBlob, maxWidth = 420, quality = 0.85) {
     canvas.width = targetW;
     canvas.height = targetH;
     const ctx = canvas.getContext('2d');
+    if (!ctx) return rawBlob;
+
     ctx.drawImage(bitmap, 0, 0, targetW, targetH);
     bitmap.close();
+    bitmap = null;
 
     const compressed = await new Promise((resolve) => {
       canvas.toBlob((res) => resolve(res), 'image/webp', quality);
     });
+    canvas.width = 0;
+    canvas.height = 0;
 
-    return (compressed && compressed.size < rawBlob.size) ? compressed : rawBlob;
+    if (!(compressed instanceof Blob)) return rawBlob;
+    if (!withinDimensions) return compressed;
+    return compressed.size < rawBlob.size ? compressed : rawBlob;
   } catch (e) {
     return rawBlob;
+  } finally {
+    if (bitmap) {
+      try {
+        bitmap.close();
+      } catch (_) {}
+    }
   }
 }
 
@@ -295,15 +337,15 @@ export async function cacheCoverLocally(itemId, url) {
 }
 
 /**
- * Optimiza en segundo plano las portadas pesadas ya almacenadas en IndexedDB
+ * Optimiza en segundo plano las portadas pesadas o de alta resolución ya almacenadas en IndexedDB
  * sin bloquear el hilo principal ni romper las imágenes visibles en la sesión actual.
  */
 export async function optimizeOversizedCoversInBackground() {
-  if (localStorage.getItem('atenea_covers_optimized_v1') === 'true') return;
+  if (localStorage.getItem('atenea_covers_optimized_v2') === 'true') return;
 
   try {
     const db = await openVaultDB();
-    const oversizedKeys = [];
+    const candidateKeys = [];
 
     await new Promise((resolve) => {
       const tx = db.transaction(STORE_COVERS, 'readonly');
@@ -312,8 +354,8 @@ export async function optimizeOversizedCoversInBackground() {
       req.onsuccess = (e) => {
         const cursor = e.target.result;
         if (cursor) {
-          if (cursor.value instanceof Blob && cursor.value.size > 120 * 1024) {
-            oversizedKeys.push({ key: cursor.key, blob: cursor.value });
+          if (cursor.value instanceof Blob && cursor.value.size >= 20 * 1024) {
+            candidateKeys.push(cursor.key);
           }
           cursor.continue();
         } else {
@@ -323,21 +365,42 @@ export async function optimizeOversizedCoversInBackground() {
       req.onerror = () => resolve(true);
     });
 
-    for (const entry of oversizedKeys) {
-      const compressed = await compressCoverBlob(entry.blob, 420, 0.85);
-      if (compressed !== entry.blob && compressed.size < entry.blob.size) {
-        await new Promise((resolve) => {
-          const tx = db.transaction(STORE_COVERS, 'readwrite');
-          const store = tx.objectStore(STORE_COVERS);
-          const req = store.put(compressed, entry.key);
-          req.onsuccess = () => resolve(true);
-          req.onerror = () => resolve(false);
-        });
+    const BATCH_PAUSE_MS = 35;
+    for (let i = 0; i < candidateKeys.length; i++) {
+      const key = candidateKeys[i];
+      const rawBlob = await new Promise((resolve) => {
+        const tx = db.transaction(STORE_COVERS, 'readonly');
+        const store = tx.objectStore(STORE_COVERS);
+        const req = store.get(key);
+        req.onsuccess = () => resolve(req.result || null);
+        req.onerror = () => resolve(null);
+      });
+
+      if (rawBlob instanceof Blob) {
+        const compressed = await compressCoverBlob(rawBlob, 420, 0.85);
+        if (compressed instanceof Blob && compressed !== rawBlob) {
+          const saved = await new Promise((resolve) => {
+            const tx = db.transaction(STORE_COVERS, 'readwrite');
+            const store = tx.objectStore(STORE_COVERS);
+            const req = store.put(compressed, key);
+            req.onsuccess = () => resolve(true);
+            req.onerror = () => resolve(false);
+          });
+
+          if (saved) {
+            replaceCoverUrlInCache(key, compressed);
+          }
+          await new Promise(r => setTimeout(r, BATCH_PAUSE_MS));
+          continue;
+        }
       }
-      await new Promise(r => setTimeout(r, 30));
+
+      if ((i + 1) % 5 === 0) {
+        await new Promise(r => setTimeout(r, 12));
+      }
     }
 
-    localStorage.setItem('atenea_covers_optimized_v1', 'true');
+    localStorage.setItem('atenea_covers_optimized_v2', 'true');
   } catch (e) {}
 }
 
