@@ -495,8 +495,8 @@
   overscroll-behavior-y: contain;
 }
 
-.main-content.is-scrolling * {
-  pointer-events: none !important;
+.main-content.is-scrolling .media-container {
+  pointer-events: none;
 }
 
 .top-nav-bar {
