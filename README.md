@@ -1,5 +1,5 @@
 <div align="center">
-  <h1>🏛️ Atenea</h1>
+  <h1>🏛️ Atenea Archive</h1>
   <p><b>Tu biblioteca personal, local-first, para Literatura, Cine y Música.</b></p>
 
   <!-- Badges (Puedes cambiar los enlaces a los de tu repo) -->
@@ -11,7 +11,7 @@
 
 <br />
 
-**Atenea** es una aplicación de escritorio offline-first diseñada para catalogar y explorar tu colección cultural. Olvídate de las nubes y las suscripciones: tus datos, portadas y metadatos viven exclusivamente en tu ordenador.
+**Atenea Archive** es una aplicación de escritorio offline-first diseñada para catalogar y explorar tu colección cultural. Olvídate de las nubes y las suscripciones: tus datos, portadas y metadatos viven exclusivamente en tu ordenador.
 
 ## ✨ Características Principales
 
@@ -26,7 +26,7 @@
 
 ## 🚀 Instalación
 
-1. Ve a la pestaña de [Releases](https://github.com/My3130/Atenea/releases) en este repositorio.
+1. Ve a la pestaña de [Releases](https://github.com/My3130/Atenea-Archive/releases) en este repositorio.
 2. Descarga el instalador `.msi` o el `.exe` de la última versión.
 3. Ejecuta el instalador.
 
